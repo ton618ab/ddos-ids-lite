@@ -1,0 +1,5 @@
+
+
+model_path: "models/ddos_rf_v2_con_mi_trafico.pkl"
+log_path: "logs/predicciones_v2.csv"
+threshold: 0.90
