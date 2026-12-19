@@ -7,7 +7,29 @@ from ..common.features import FEATURE_NAMES
 FLOW_TIMEOUT_SEC = 10        # un flujo sin paquetes nuevos durante este tiempo se cierra
 CHECK_INTERVAL_SEC = 2
 
+def _es_trafico_multicast_o_broadcast(pkt: dict) -> bool:
+    """Tráfico multicast/broadcast (mDNS, SSDP, descubrimiento de dispositivos)
+    nunca es un ataque dirigido: por definición va a todos los dispositivos
+    de la red, no a una víctima específica. Se excluye antes de clasificar."""
+    dst_ip = pkt["dst_ip"]
+    dport = pkt["dport"]
 
+    # Rango multicast IPv4: 224.0.0.0 a 239.255.255.255
+    primer_octeto = int(dst_ip.split(".")[0])
+    if 224 <= primer_octeto <= 239:
+        return True
+
+    # Broadcast de red local típico
+    if dst_ip.endswith(".255"):
+        return True
+
+    # Puertos de descubrimiento de dispositivos conocidos
+    puertos_descubrimiento = {5353, 1900, 137, 138}  # mDNS, SSDP, NetBIOS
+    if dport in puertos_descubrimiento:
+        return True
+
+    return False
+    
 class _FlowStats:
     def __init__(self, pkt: dict):
         self.orig_ip, self.orig_port = pkt["src_ip"], pkt["sport"]
@@ -74,6 +96,8 @@ def run_flow_table(packet_queue: queue.Queue, flow_queue: queue.Queue,
     while not stop_event.is_set():
         try:
             pkt = packet_queue.get(timeout=0.5)
+            if _es_trafico_multicast_o_broadcast(pkt):
+                continue
             key = _flow_key(pkt)
             if key in flows:
                 flows[key].update(pkt)

@@ -184,3 +184,35 @@ python -m ids.detector.run --config configs/detector.yaml
 ## Historial de versiones
 
 Ver [CHANGELOG.md](CHANGELOG.md).
+
+
+
+## Caso real: falsos positivos durante una descarga grande
+
+Mientras descargaba un juego (~20+ GB) por Steam, con el detector corriendo
+en segundo plano sobre tráfico normal, se registraron estos resultados:
+
+| Conexión | Probabilidad | Contexto |
+|----------|---------------|----------|
+| Steam (puerto 27025) | 100.0% | Descarga del juego en curso |
+| CDN/Azure (puerto 443) | 99.3% | Probable parte de la misma descarga |
+| Chromecast local (puerto 8009) | 96.1% | Dispositivo en la misma red, tráfico simultáneo |
+
+**Por qué pasa:** una descarga legítima de alto volumen genera ráfagas
+sostenidas de paquetes grandes hacia un mismo destino, el mismo patrón
+estadístico que un flood de volumen malicioso. Con solo las 6 variables de
+comportamiento usadas por este modelo (sin contexto de aplicación, como si
+la conexión fue iniciada por el propio usuario hacia un servicio conocido),
+no hay forma de distinguir ambos casos.
+
+También se observó que el tiempo de inferencia subió de ~30ms a 400-1200ms
+durante la descarga, debido a la saturación de CPU por el volumen de
+tráfico, no por un cambio en el costo del modelo en sí. Esto señala un
+límite práctico del enfoque "bajo consumo" bajo carga de red pesada.
+
+**Por qué no se corrigió en esta versión:** la forma robusta de resolver
+esto implicaría distinguir tráfico saliente iniciado por el usuario de
+tráfico entrante no solicitado, lo cual requiere una capa adicional fuera
+del alcance de un clasificador de flujo. Una lista blanca de IPs o dominios
+sería más simple de implementar, pero es una práctica de seguridad débil
+(fácil de evadir) y se descartó a propósito.
